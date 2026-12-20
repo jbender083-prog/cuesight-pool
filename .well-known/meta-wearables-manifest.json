@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "CueSight Pool",
+  "description": "Live viewfinder pool aiming, ghost-ball overlap, cue-ball spin path, and bank/kick shot HUD for Meta Ray-Ban Display.",
+  "appearance": {
+    "theme_color": "#10B981",
+    "icon": {
+      "src": "../icon.svg",
+      "type": "monochrome"
+    }
+  }
+}

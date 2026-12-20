@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CueSight Pool — Meta Ray-Ban Display HUD</title>
+  <meta name="description" content="Live viewfinder pool aiming app with ghost-ball overlap, cue-ball spin trajectories, 1-rail banks and kicks, and Meta Neural Band wrist control.">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main id="app" class="app-shell">
+    <!-- Hidden video source for live camera viewfinder -->
+    <video id="cameraVideo" playsinline muted aria-hidden="true"></video>
+
+    <!-- Main full-viewport stage canvas (live viewfinder / demo table / top-down additive HUD) -->
+    <canvas id="stageCanvas" aria-label="Pool aiming viewfinder and shot trajectory display"></canvas>
+
+    <!-- Compact top HUD bar -->
+    <header class="hud-top" aria-label="Shot status and aiming readout">
+      <div class="hud-brand-group">
+        <h1 class="hud-title">CueSight</h1>
+        <span id="statusBadge" class="status-badge status-demo" aria-live="polite">DEMO</span>
+        <span id="wristBadge" class="wrist-badge" aria-live="polite" hidden>BAND</span>
+      </div>
+      <div id="shotReadout" class="shot-readout" aria-live="polite">
+        <span id="shotType" class="shot-type">DIRECT</span>
+        <span id="shotCut" class="shot-cut">0°</span>
+        <span id="shotOverlap" class="shot-overlap">FULL BALL</span>
+        <span id="shotScore" class="shot-score">90%</span>
+      </div>
+    </header>
+
+    <!-- Non-blocking camera/status notice banner -->
+    <div id="noticeBanner" class="notice-banner" role="status" aria-live="polite" hidden>
+      <span id="noticeText"></span>
+      <button id="btnDismissNotice" type="button" class="notice-close" aria-label="Dismiss notice">✕</button>
+    </div>
+
+    <!-- Compact corner visual guides (above bottom dock) -->
+    <section class="corner-widgets" aria-label="Cue strike and overlap guides">
+      <button id="cardStrike" type="button" class="mini-card mini-card-btn" aria-label="Open cue-ball spin and wrist roll controls">
+        <canvas id="strikeCanvas" width="76" height="76"></canvas>
+        <div class="mini-meta">
+          <span class="mini-kicker">HIT CUE</span>
+          <span id="strikeLabel" class="mini-value">STUN · CENTER</span>
+        </div>
+      </button>
+
+      <div id="cardOverlap" class="mini-card" aria-label="Ghost-ball overlap aim guide">
+        <div class="mini-meta mini-meta-right">
+          <span class="mini-kicker" id="overlapKicker">AIM TARGET</span>
+          <span id="overlapLabel" class="mini-value">FULL BALL</span>
+        </div>
+        <canvas id="overlapCanvas" width="76" height="76"></canvas>
+      </div>
+    </section>
+
+    <!-- Primary single-row action dock (navigable via Neural Band swipes + pinch or arrow keys + Enter) -->
+    <nav class="action-dock" aria-label="Pool HUD controls">
+      <button id="btnCamera" type="button" class="dock-btn">
+        <span class="dock-label" id="btnCameraLabel">Camera</span>
+      </button>
+      <button id="btnBest" type="button" class="dock-btn dock-btn-accent">
+        <span class="dock-label">Best</span>
+      </button>
+      <button id="btnLock" type="button" class="dock-btn">
+        <span class="dock-label" id="btnLockLabel">Re-rack</span>
+      </button>
+      <button id="btnSpin" type="button" class="dock-btn" aria-expanded="false" aria-controls="panelSpin">
+        <span class="dock-label">Spin</span>
+      </button>
+      <button id="btnShotMode" type="button" class="dock-btn">
+        <span class="dock-label" id="btnShotModeLabel">All</span>
+      </button>
+      <button id="btnView" type="button" class="dock-btn">
+        <span class="dock-label" id="btnViewLabel">View</span>
+      </button>
+    </nav>
+
+    <!-- Spin & Meta Neural Band Wrist Roll Panel -->
+    <section id="panelSpin" class="overlay-panel" role="dialog" aria-modal="false" aria-labelledby="spinTitle" hidden>
+      <div class="panel-header">
+        <h2 id="spinTitle">Cue Strike &amp; Wrist Roll</h2>
+        <button id="btnCloseSpin" type="button" class="panel-close" aria-label="Close spin panel">Done</button>
+      </div>
+
+      <div class="spin-layout">
+        <div class="spin-pad-wrap">
+          <canvas id="spinPadCanvas" width="136" height="136" aria-label="Cue ball strike point pad"></canvas>
+          <div class="nudge-grid" aria-label="Nudge cue strike point">
+            <button id="spinUp" type="button" class="nudge-btn" aria-label="More follow (up)">▲</button>
+            <div class="nudge-row">
+              <button id="spinLeft" type="button" class="nudge-btn" aria-label="More left English">◀</button>
+              <button id="spinCenter" type="button" class="nudge-btn" aria-label="Center cue ball">●</button>
+              <button id="spinRight" type="button" class="nudge-btn" aria-label="More right English">▶</button>
+            </div>
+            <button id="spinDown" type="button" class="nudge-btn" aria-label="More draw (down)">▼</button>
+          </div>
+        </div>
+
+        <div class="spin-controls">
+          <div class="preset-row" role="group" aria-label="Spin presets">
+            <button type="button" class="chip-btn" data-spin="0,0">Stun</button>
+            <button type="button" class="chip-btn" data-spin="0,0.75">Follow</button>
+            <button type="button" class="chip-btn" data-spin="0,-0.75">Draw</button>
+            <button type="button" class="chip-btn" data-spin="-0.72,0">Left</button>
+            <button type="button" class="chip-btn" data-spin="0.72,0">Right</button>
+          </div>
+
+          <div class="wrist-box">
+            <div class="wrist-row">
+              <button id="btnToggleWrist" type="button" class="chip-btn">Enable Wrist Roll</button>
+              <button id="btnRezeroWrist" type="button" class="chip-btn" hidden>Zero</button>
+            </div>
+            <p id="wristStatusText" class="helper-text">Use Neural Band forearm twist (or slider below) to dial English.</p>
+            <label for="simWristSlider" class="slider-label">
+              <span>Test English / Wrist</span>
+              <span id="simWristVal">0%</span>
+            </label>
+            <input id="simWristSlider" type="range" min="-100" max="100" value="0" step="5">
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Calibration & Camera Settings Panel -->
+    <section id="panelCalibrate" class="overlay-panel" role="dialog" aria-modal="false" aria-labelledby="calTitle" hidden>
+      <div class="panel-header">
+        <h2 id="calTitle">Table Calibration</h2>
+        <button id="btnCloseCal" type="button" class="panel-close" aria-label="Close calibration panel">Done</button>
+      </div>
+
+      <div class="cal-body">
+        <div class="cal-group">
+          <span class="group-label">Felt Color</span>
+          <div class="preset-row">
+            <button type="button" class="chip-btn" data-felt="green">Green</button>
+            <button type="button" class="chip-btn" data-felt="blue">Blue</button>
+            <button type="button" class="chip-btn" data-felt="red">Red</button>
+            <button id="btnAutoSampleFelt" type="button" class="chip-btn">Auto Sample</button>
+          </div>
+        </div>
+
+        <div class="cal-group">
+          <span class="group-label">Table Size</span>
+          <div class="preset-row">
+            <button type="button" class="chip-btn" data-size="7ft">7ft</button>
+            <button type="button" class="chip-btn" data-size="8ft">8ft</button>
+            <button type="button" class="chip-btn" data-size="9ft">9ft</button>
+          </div>
+        </div>
+
+        <div class="cal-group">
+          <span class="group-label">Feed Opacity</span>
+          <div class="preset-row">
+            <button type="button" class="chip-btn" data-opacity="1">100%</button>
+            <button type="button" class="chip-btn" data-opacity="0.4">40%</button>
+            <button type="button" class="chip-btn" data-opacity="0">0% HUD</button>
+          </div>
+        </div>
+
+        <div class="cal-group">
+          <span class="group-label">Corners (Drag or Nudge)</span>
+          <div class="preset-row">
+            <button type="button" class="chip-btn" data-corner="0">TL</button>
+            <button type="button" class="chip-btn" data-corner="1">TR</button>
+            <button type="button" class="chip-btn" data-corner="2">BR</button>
+            <button type="button" class="chip-btn" data-corner="3">BL</button>
+            <button id="btnAutoFitFelt" type="button" class="chip-btn">Auto-Fit</button>
+            <button id="btnResetQuad" type="button" class="chip-btn">Reset</button>
+          </div>
+          <div class="nudge-inline">
+            <button id="cornerLeft" type="button" class="nudge-btn" aria-label="Move corner left">◀</button>
+            <button id="cornerUp" type="button" class="nudge-btn" aria-label="Move corner up">▲</button>
+            <button id="cornerDown" type="button" class="nudge-btn" aria-label="Move corner down">▼</button>
+            <button id="cornerRight" type="button" class="nudge-btn" aria-label="Move corner right">▶</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
